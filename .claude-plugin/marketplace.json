@@ -53,7 +53,7 @@
         "url": "https://github.com/nicobailon/visual-explainer.git",
         "path": "plugins/visual-explainer",
         "ref": "main",
-        "sha": "9d5f880b7e8e0a9a80c890b8e1bb6918b68481ad"
+        "sha": "916b21212eac7ed002d00ef5dd12695099775521"
       },
       "description": "Generate HTML diagrams, reviews, presentations and visual explanations.",
       "category": "Developer Tools"
