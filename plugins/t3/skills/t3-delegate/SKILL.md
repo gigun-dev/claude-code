@@ -16,7 +16,10 @@ to a CLI or another provider without the user asking.
    its live catalogue. Always pass `target.model`: without it a provider falls
    back to its first advertised model, not its newest.
    Check remaining quota with the `t3-limits` skill before choosing, and route
-   away from a provider near its limit. Conversely, when Fable has plenty of
+   away from a provider near its limit. When several accounts share a driver
+   (several Claude subscriptions, say), use the one whose window resets
+   soonest while it still has headroom: its unused quota expires first.
+   Conversely, when Fable has plenty of
    quota to spare and the task is not urgent, send it to Fable: unused quota
    is wasted, and a slower, deeper run costs nothing here.
 2. Write a self-contained `task`: the child sees none of this conversation, so
@@ -27,8 +30,11 @@ to a CLI or another provider without the user asking.
    - Check inherited interaction and runtime modes in capabilities. Edit work
      needs an edit-capable parent; do not escalate permissions to avoid an
      approval prompt. Runtime approvals may need the user’s intervention.
-   - Select the shared checkout explicitly for uncommitted work; this repo
-     defaults to `worktree`, which starts from the last commit.
+   - Leave `isolation` unset (the shared checkout) unless the child edits files
+     while other work continues in this checkout and needs nothing uncommitted.
+     Each worktree starts from the last commit, duplicates build outputs, and
+     stays on disk long after the child finishes, so read-only children
+     (review, research, verification) never get one.
    - `mode: "wait"` when the answer gates your next step; otherwise `"async"`,
      and let the completion notification wake you instead of polling.
    - A fresh, stable `clientRequestId` per round, so retries don't duplicate.
