@@ -2,9 +2,9 @@
   "$generated": "The only pin of the npm plugins. scripts/update_external_plugins.py --write moves \"version\" and fills url, hash, mcpServers and skills from the registry; to add a plugin, add its package and version by hand and run --write.",
   "rea": {
     "package": "rea-agents",
-    "version": "7.0.0",
-    "url": "https://registry.npmjs.org/rea-agents/-/rea-agents-7.0.0.tgz",
-    "hash": "sha512-aIQx6EVG94lYF0B6CR9LZY0Su+rfhekljIgEdCrAvB/YwIeL9heJYgDDXvKn/2XIbuggNLAs512JmWmAodGMng==",
+    "version": "7.1.0",
+    "url": "https://registry.npmjs.org/rea-agents/-/rea-agents-7.1.0.tgz",
+    "hash": "sha512-hUVnKHWF5V2E6S8qFzNsCb80Zy4agVynuv1+4ZzHV0Wt8vVZx2M3OESjrOKORLi5fPYysCnWhAoz4mh+obBkFg==",
     "mcpServers": [
       "rea"
     ],
