@@ -25,7 +25,8 @@ Options:
   --device <UDID>     Physical-device UDID (or set IOS_DEVICE_UDID)
   --bundle-id <id>    Bundle identifier override; otherwise read from built Info.plist
   --configuration <c> Build configuration (default: Debug)
-  --derived-data <p>  Fresh/nonexistent DerivedData path (default: a new temporary path)
+  --derived-data <p>  New or existing DerivedData path (default: one per project under
+                      ~/Library/Caches/ios-device-build, or $IOS_DEVICE_BUILD_CACHE)
   --list-devices      Return paired devices as JSON; perform no build
   --dry-run           Validate and emit the plan without building/installing/launching
   --no-launch         Build and install, but do not launch
@@ -145,25 +146,20 @@ BUILD_KIND="${PROJECT_SELECTION%%$'\n'*}"
 BUILD_FILE="${PROJECT_SELECTION#*$'\n'}"
 
 PROJECT_ROOT="$(dirname "$BUILD_FILE")"
-if "$DRY_RUN"; then
-  if [[ -z "$DERIVED_DATA" ]]; then
-    DERIVED_DATA="${TMPDIR:-/tmp}/ios-device-derived-data.<created-at-execution>"
-  else
-    DERIVED_DATA="$(python3 - "$PROJECT_ROOT" "$DERIVED_DATA" <<'PY'
+CACHE_ROOT="${IOS_DEVICE_BUILD_CACHE:-$HOME/Library/Caches/ios-device-build}"
+EXPLICIT_DERIVED_DATA=true
+if [[ -z "$DERIVED_DATA" ]]; then
+  EXPLICIT_DERIVED_DATA=false
+  project_name="$(basename "$BUILD_FILE")"
+  project_key="$(printf '%s' "$BUILD_FILE" | shasum -a 256 | cut -c1-12)"
+  DERIVED_DATA="$CACHE_ROOT/${project_name%.*}-$project_key"
+fi
+DERIVED_DATA="$(python3 - "$PROJECT_ROOT" "$DERIVED_DATA" <<'PY'
 import os, sys
 root, path = sys.argv[1:]
 print(os.path.abspath(path if os.path.isabs(path) else os.path.join(root, path)))
 PY
 )"
-  fi
-elif [[ -z "$DERIVED_DATA" ]]; then
-  DERIVED_DATA="$(mktemp -d "${TMPDIR:-/tmp}/ios-device-derived-data.XXXXXX")" || fail "$EX_ENV" "cannot create DerivedData directory"
-else
-  [[ "$DERIVED_DATA" = /* ]] || DERIVED_DATA="$PROJECT_ROOT/$DERIVED_DATA"
-  [[ ! -e "$DERIVED_DATA" ]] || fail "$EX_USAGE" "--derived-data must not already exist (prevents stale .app selection): $DERIVED_DATA"
-  mkdir -p "$DERIVED_DATA" || fail "$EX_ENV" "cannot create DerivedData path: $DERIVED_DATA"
-  DERIVED_DATA="$(cd "$DERIVED_DATA" && pwd)"
-fi
 
 if [[ -n "$DEVICE_NAME" ]]; then diag "device: $DEVICE_NAME ($DEVICE_UDID)"; else diag "device UDID (not probed in dry-run): $DEVICE_UDID"; fi
 diag "project: $BUILD_FILE; scheme: $SCHEME; DerivedData: $DERIVED_DATA"
@@ -171,6 +167,47 @@ if "$DRY_RUN"; then
   json_result "ok" "plan" "$BUILD_FILE" "$SCHEME" "$DEVICE_UDID" "$DEVICE_NAME" "$CONFIGURATION" "$DERIVED_DATA" "" "$BUNDLE_ID" "false" ""
   exit "$EX_OK"
 fi
+
+# Products is emptied below, so refuse a directory that is not DerivedData.
+if "$EXPLICIT_DERIVED_DATA" && [[ -e "$DERIVED_DATA" && ! -f "$DERIVED_DATA/info.plist" ]] &&
+    [[ -n "$(find "$DERIVED_DATA" -mindepth 1 -maxdepth 1 ! -name .device-build.lock 2>/dev/null)" ]]; then
+  fail "$EX_USAGE" "--derived-data must be new or an existing DerivedData directory: $DERIVED_DATA"
+fi
+mkdir -p "$DERIVED_DATA" || fail "$EX_ENV" "cannot create DerivedData path: $DERIVED_DATA"
+
+LOCK_DIR="$DERIVED_DATA/.device-build.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  holder="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
+  if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
+    fail "$EX_ENV" "another device build (pid $holder) is using $DERIVED_DATA"
+  fi
+  if [[ -z "$holder" && -z "$(find "$LOCK_DIR" -maxdepth 0 -mmin +1 2>/dev/null)" ]]; then
+    fail "$EX_ENV" "another device build is starting in $DERIVED_DATA"
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR" 2>/dev/null || fail "$EX_ENV" "cannot lock DerivedData: $DERIVED_DATA"
+fi
+printf '%s\n' "$$" >"$LOCK_DIR/pid"
+cleanup() {
+  [[ -n "$DEVICE_JSON" ]] && rm -f "$DEVICE_JSON"
+  rm -rf "$LOCK_DIR"
+}
+touch "$DERIVED_DATA"
+
+if [[ -d "$CACHE_ROOT" ]]; then
+  for entry in "$CACHE_ROOT"/*; do
+    [[ -d "$entry" && "$entry" != "$DERIVED_DATA" && ! -d "$entry/.device-build.lock" ]] || continue
+    workspace="$(plutil -extract WorkspacePath raw -o - "$entry/info.plist" 2>/dev/null)"
+    if [[ -n "$workspace" && ! -e "$workspace" ]] || [[ -n "$(find "$entry" -maxdepth 0 -mtime +30)" ]]; then
+      diag "removing DerivedData of a removed or idle project: $entry"
+      rm -rf -- "$entry"
+    fi
+  done
+fi
+
+# Reusing DerivedData keeps builds incremental; emptying Products keeps the
+# .app selection below limited to what this build produced.
+rm -rf "$DERIVED_DATA/Build/Products"
 
 diag "building for physical device"
 BUILD_LOG="$DERIVED_DATA/device-build.log"
