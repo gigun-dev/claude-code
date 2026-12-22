@@ -9,8 +9,11 @@
 
 ## ビルドに失敗する
 
-スクリプトは専用の新規DerivedDataを使うため、別ビルドの古い`.app`を拾わない。stderrの
+スクリプトはビルド前にProductsを空にするため、前回のビルドの`.app`を拾わない。stderrの
 `xcodebuild`診断を読み、Signing & Capabilities、Team、プロビジョニング、共有schemeを確認する。
+
+終了コード3で`another device build`と出たら、同じプロジェクトを別の実行がビルド中である。
+終わるのを待って同じ引数で再実行し、ロックを手で消さない。
 
 ## インストールまたは起動に失敗する
 

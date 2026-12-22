@@ -46,9 +46,10 @@ Linux・リモート Mac・Apple MCP の install/run 経路では
    意味しないので、終了コードだけでE2E成功と判定しない。
 
 スクリプトはstdoutへJSON、stderrへ診断、工程別の終了コードを返す。`--device`は環境変数
-`IOS_DEVICE_UDID`でも指定できる。毎回新しい明示DerivedDataを使うため、グローバル
-DerivedDataの古い`.app`を拾わない。この明示DerivedData経路から外れると、古い`.app`を入れて
-「直った」と報告することになる。
+`IOS_DEVICE_UDID`でも指定できる。DerivedDataはプロジェクトごとに1つを使い回し、ビルド前に
+Productsを空にするので、今回のビルドが作った`.app`だけを入れる。xcodebuildを直接叩いたり
+グローバルDerivedDataの`.app`を入れたりすると、古い`.app`を入れて「直った」と報告することになる。
+DerivedDataを消して作り直さない。差分ビルドが効かなくなるだけで、古い`.app`は防げている。
 
 詳細なオプションと終了コードは`scripts/device_build.sh --help`を読む。失敗時は
 `references/troubleshooting.md`を読む。

@@ -194,7 +194,7 @@
       "rubric": [
         {
           "id": "procedure",
-          "description": "明示引数、fresh DerivedData、dry-run、段階的失敗を正しく扱う",
+          "description": "明示引数、今回のビルドが作った.appだけの選択、dry-run、段階的失敗を正しく扱う",
           "max_score": 5
         }
       ],
