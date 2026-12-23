@@ -1,4 +1,5 @@
 // 引数: <出力先> <番地>... または <出力先> @<番地を1行に1つ書いたファイル>。<出力先>/<番地>.c に書き、既にあるものは飛ばす。
+// <出力先> が - なら、関数の登録だけをして逆コンパイルしない。
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.app.cmd.disassemble.DisassembleCommand;
@@ -23,7 +24,16 @@ public class DecompileList extends GhidraScript {
     for (String x : list) {
       Address ad = toAddr(x);
       new DisassembleCommand(ad, null, true).applyTo(currentProgram, monitor);
-      if (getFunctionAt(ad) == null) new CreateFunctionCmd(ad).applyTo(currentProgram, monitor);
+      Function f = getFunctionAt(ad);
+      if (f == null) new CreateFunctionCmd(ad).applyTo(currentProgram, monitor);
+      // 取り込み時に作られた関数は 1 バイトの範囲しか持たず、中の呼び出しがどの関数のものか引けない
+      else if (f.getBody().getNumAddresses() == 1) CreateFunctionCmd.fixupFunctionBody(currentProgram, f, monitor);
+    }
+    if (out.equals("-")) {
+      int registered = 0;
+      for (String x : list) if (getFunctionAt(toAddr(x)) != null) registered++;
+      println("registered " + registered + " of " + list.size());
+      return;
     }
     int ok = 0, failed = 0, skipped = 0;
     for (String x : list) {
