@@ -2,7 +2,7 @@
 name: read-macho
 description: Apple の Mach-O(Swift / ObjC、arm64 / arm64e)を、文字列・セレクタ・番地から関数を絞って読む手順と道具。'バイナリを読んで'、'逆コンパイル'、'REA して'、'純正アプリの実装を調べて'、'IPSW' と頼まれたときに使う。Apple の Mach-O ではこちらから始め、関数の深掘りを REA の reverse-engineer-anything に渡す。
 metadata:
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Mach-O の読み方
@@ -19,12 +19,13 @@ metadata:
 ## 順序
 
 1. `python3 -I <skill>/scripts/machoq.py <本体> str|sel|callers|ptrs …` で関数を絞る。使い方は引数なしで出る。
-2. 全関数を Ghidra のプロジェクトに登録する。`-` は登録だけで、逆コンパイルしない。
+2. スタブに名前を付け、全関数を Ghidra のプロジェクトに登録する。`-` は登録だけで、逆コンパイルしない。
 
    ```sh
    python3 -I <skill>/scripts/machoq.py <本体> fns all > <一覧>
-   ghidra-analyzeHeadless <既存の dir> <名前> -import <本体> -noanalysis \
-     -scriptPath <skill>/scripts -postScript DecompileList.java - @<一覧>
+   python3 -I <skill>/scripts/machoq.py <本体> stubs all > <名前>
+   ghidra-analyzeHeadless <既存の dir> <プロジェクト> -import <本体> -noanalysis \
+     -scriptPath <skill>/scripts -postScript NameStubs.java <名前> -postScript DecompileList.java - @<一覧>
    ```
 
    プロジェクトの `<既存の dir>` は、`.` で始まる名前を含まないパスに置く。Ghidra は `~/.local` の下などを開けない。
@@ -32,13 +33,25 @@ metadata:
 3. 絞った関数を REA で読む。呼び出し元、呼び出し先、参照、Evidence ID が付く。`<版>` は REA の skill に書かれた版を使う。
 
    ```sh
-   REA_GHIDRA_PROJECT_PATH=<既存の dir>/<名前>.gpr REA_GHIDRA_PROGRAM_NAME=<本体のファイル名> \
+   REA_GHIDRA_PROJECT_PATH=<既存の dir>/<プロジェクト>.gpr REA_GHIDRA_PROGRAM_NAME=<本体のファイル名> \
      with-ghidra npx -y rea-agents@<版> function <本体> 0x… --detail complete --provider ghidra --json
    ```
 
    コードだけまとめて欲しいときは、手順 2 の `-import <本体>` を `-process <本体のファイル名>` に、`-` を `<既存の出力先>` に替え、`0x…` か `@<一覧>` を渡す。既にある出力は飛ばすので、中断後は同じコマンドで続く。
 
 4. 結論に使う分岐、定数、呼び出し元は逆アセンブルで検算する。
+
+## 共有キャッシュの dylib
+
+`ipsw dyld extract` で取り出した dylib は、外部の呼び出しがキャッシュ側のスタブを指し、名前が出ない(`--stubs` は番地が 0 になる)。`machoq.py stubs all` の代わりに、次で作った一覧を手順 2 の `<名前>` に渡す。
+
+1. `fetch-dyld-cache.sh <IPSW の URL> <作業先> -` で先頭ファイルだけを取る。
+2. `python3 -I <skill>/scripts/cache_stub_names.py <作業先> <dylib の dir> <DeviceSupport の arm64e/Symbols> <名前>` を流す。
+3. 「足りない分割ファイル」に出た拡張子を呼び出しの多い順に取り、2 に戻る。名前の付いた割合が足りれば止める。
+
+- dylib の取り出しにはキャッシュ全体(約 7GB)が要る。同じキャッシュが手元にある間に、名前の一覧まで作る。
+- DeviceSupport は本体と同じビルドのものを使う。`clean-storage` が消すので、一覧を作り終えるまで掃除しない。
+- 一覧ができるまで、取ったキャッシュを消さない。
 
 ## REA に渡すときの制約
 
@@ -54,7 +67,7 @@ metadata:
 - `small` の結果は候補として扱う。`csel` で文字列を選ぶ箇所では、別々の文字列の前半と後半がつながることがある。
 - 直接の `bl` がない関数は、async function pointer、vtable、witness table から呼ばれる。`machoq.py ptrs` で探す。
 - `ptrs` が `__DATA` のポインタだけを返す関数は、クラスの vtable にあることが多い。表を前へたどり、メタクラスを指す語(クラスの先頭)を見つける。関数の載る番地との差がスロットで、`ldr xN, [xN, #スロット]` の後の `blr` が呼び出し箇所になる。同じ値のスロットは他のクラスにもあるので、レシーバーの型を確かめる。
-- Xcode の DeviceSupport にある dylib は、呼び出し先が共有キャッシュ側にあり名前が出ない。文字列の確認だけに使う。
+- Xcode の DeviceSupport にある dylib は、呼び出し先が共有キャッシュ側にあり名前が出ない。文字列の確認と、番地から名前を引くのに使う。
 - 逆コンパイル結果では、Swift の第 3 戻り値、ゼロの代入、分岐が消えることがある。`Removing unreachable block` が出た関数は特に確かめる。
 - `ipsw extract --remote --files --ranged` の `--pattern` は `^` で固定する。固定しないと全ファイルを走査する。標準アプリは `/private/var/staged_system_apps/` にある。
 - REA の起動制限(既定 330 秒)で切れたら `ghidra.startup_timeout_ms` を延ばす。クライアント側の制限で切れるなら CLI で流す。

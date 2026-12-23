@@ -3,6 +3,7 @@
 
 machoq.py BIN fn ADDR...          番地を含む関数の先頭と大きさ
 machoq.py BIN fns all              全関数の先頭を 1 行に 1 つ出す(DecompileList.java の @ファイル用)
+machoq.py BIN stubs all            本体内のスタブの番地と名前を 1 行に 1 つ出す(NameStubs.java 用)
 machoq.py BIN str REGEX           文字列 → 番地と参照元の関数(large / small string とも)
 machoq.py BIN sel REGEX           セレクタ → 呼び出し元の関数(objc_stubs 経由)
 machoq.py BIN callers ADDR|名前...  bl / b の飛び先(取り込み関数は名前の正規表現) → 呼び出し元の関数
@@ -135,6 +136,8 @@ def main():
     elif cmd == 'fns':
         a, z, _ = m.sec['__text']
         print(*(hex(f) for f in m.fs if a <= f < a + z), sep='\n')
+    elif cmd == 'stubs':
+        for a, n in sorted(m.imp.items() | {(a, '_objc_msgSend$' + n) for a, n in m.sel.items() if n}): print(hex(a), n)
     elif cmd == 'str':
         rx = re.compile(args[0]); at = {}
         for n in ('__cstring', '__oslogstring'):
