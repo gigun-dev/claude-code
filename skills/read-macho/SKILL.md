@@ -1,8 +1,8 @@
 ---
 name: read-macho
-description: Apple の Mach-O(Swift / ObjC、arm64 / arm64e)を、文字列・セレクタ・番地から関数を絞って読む手順と道具。'バイナリを読んで'、'逆コンパイル'、'REA して'、'純正アプリの実装を調べて'、'IPSW' と頼まれたときに、REA の reverse-engineer-anything と合わせて使う。
+description: Apple の Mach-O(Swift / ObjC、arm64 / arm64e)を、文字列・セレクタ・番地から関数を絞って読む手順と道具。'バイナリを読んで'、'逆コンパイル'、'REA して'、'純正アプリの実装を調べて'、'IPSW' と頼まれたときに使う。Apple の Mach-O ではこちらから始め、関数の深掘りを REA の reverse-engineer-anything に渡す。
 metadata:
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # Mach-O の読み方
@@ -19,17 +19,33 @@ metadata:
 ## 順序
 
 1. `python3 -I <skill>/scripts/machoq.py <本体> str|sel|callers|ptrs …` で関数を絞る。使い方は引数なしで出る。
-2. 絞った関数だけを `-noanalysis` で逆コンパイルする。2 回目からは `-import <本体>` を `-process <本体のファイル名> -readOnly` に替える。
+2. 全関数を Ghidra のプロジェクトに登録する。`-` は登録だけで、逆コンパイルしない。
 
    ```sh
+   python3 -I <skill>/scripts/machoq.py <本体> fns all > <一覧>
    ghidra-analyzeHeadless <既存の dir> <名前> -import <本体> -noanalysis \
-     -scriptPath <skill>/scripts -postScript DecompileList.java <既存の出力先> 0x…
+     -scriptPath <skill>/scripts -postScript DecompileList.java - @<一覧>
    ```
 
    プロジェクトの `<既存の dir>` は、`.` で始まる名前を含まないパスに置く。Ghidra は `~/.local` の下などを開けない。
 
-3. 結論に使う分岐、定数、呼び出し元は逆アセンブルで検算する。
-4. 全関数が要るのは横断検索のときだけ。`machoq.py <本体> fns all > <一覧>` で番地を出し、手順 2 の `0x…` の代わりに `@<一覧>` を渡して裏で流す。既にある出力は飛ばすので、中断後は同じコマンドで続く。型や引数の推定を良くしたいときは REA の `decompile-all` を使う。全体解析が先に走り、大きい本体では 1 時間で終わらないことがある。
+3. 絞った関数を REA で読む。呼び出し元、呼び出し先、参照、Evidence ID が付く。`<版>` は REA の skill に書かれた版を使う。
+
+   ```sh
+   REA_GHIDRA_PROJECT_PATH=<既存の dir>/<名前>.gpr REA_GHIDRA_PROGRAM_NAME=<本体のファイル名> \
+     with-ghidra npx -y rea-agents@<版> function <本体> 0x… --detail complete --provider ghidra --json
+   ```
+
+   コードだけまとめて欲しいときは、手順 2 の `-import <本体>` を `-process <本体のファイル名>` に、`-` を `<既存の出力先>` に替え、`0x…` か `@<一覧>` を渡す。既にある出力は飛ばすので、中断後は同じコマンドで続く。
+
+4. 結論に使う分岐、定数、呼び出し元は逆アセンブルで検算する。
+
+## REA に渡すときの制約
+
+- REA が見つけるのは登録済みの関数だけ。一覧を絞って登録すると、呼び出し元も欠ける。
+- `callers` が空でも、呼ばれないとは言えない。間接呼び出しは `machoq.py ptrs` で探す。
+- プロジェクトは写しを読み取り専用で開くので、名前や注釈を書き込めない。型や引数の推定を良くしたいとき、注釈を残したいときは、環境変数なしで REA に全体解析させる。大きい本体では 1 時間で終わらないことがある。
+- MCP の REA で開くには、この 2 つの環境変数を付けて MCP サーバーを起動し直す。1 つの本体に固定されるので、普段は上の CLI を使う。
 
 ## 間違えやすい所
 
@@ -44,4 +60,4 @@ metadata:
 
 ## 報告
 
-記述ごとに **確定**(コードか定数を直接読んだ)、**推論**、**未解決** を分け、番地を添える。静的解析だけなら、実際の動作と照合していないことを書く。
+記述ごとに **確定**(コードか定数を直接読んだ)、**推論**、**未解決** を分け、番地と、REA で読んだものは Evidence ID を添える。静的解析だけなら、実際の動作と照合していないことを書く。
