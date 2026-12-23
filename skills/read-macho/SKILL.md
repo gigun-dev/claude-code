@@ -53,6 +53,7 @@ metadata:
 - Swift の large string のポインタは本体の 0x20 手前だが、命令は本体の番地を作ってから引く。0x20 手前の番地で参照元を探すと、隣の文字列を拾う。
 - `small` の結果は候補として扱う。`csel` で文字列を選ぶ箇所では、別々の文字列の前半と後半がつながることがある。
 - 直接の `bl` がない関数は、async function pointer、vtable、witness table から呼ばれる。`machoq.py ptrs` で探す。
+- `ptrs` が `__DATA` のポインタだけを返す関数は、クラスの vtable にあることが多い。表を前へたどり、メタクラスを指す語(クラスの先頭)を見つける。関数の載る番地との差がスロットで、`ldr xN, [xN, #スロット]` の後の `blr` が呼び出し箇所になる。同じ値のスロットは他のクラスにもあるので、レシーバーの型を確かめる。
 - Xcode の DeviceSupport にある dylib は、呼び出し先が共有キャッシュ側にあり名前が出ない。文字列の確認だけに使う。
 - 逆コンパイル結果では、Swift の第 3 戻り値、ゼロの代入、分岐が消えることがある。`Removing unreachable block` が出た関数は特に確かめる。
 - `ipsw extract --remote --files --ranged` の `--pattern` は `^` で固定する。固定しないと全ファイルを走査する。標準アプリは `/private/var/staged_system_apps/` にある。
